@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D多人游戏原型</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background-color: #2c3e50;
+            color: white;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+
+        .game-container {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            margin: 20px auto;
+        }
+
+        #gameCanvas {
+            background-color: #34495e;
+            border: 2px solid #3498db;
+            border-radius: 5px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        .controls {
+            margin-top: 20px;
+            background-color: #34495e;
+            padding: 15px;
+            border-radius: 5px;
+            text-align: center;
+            width: 800px;
+        }
+
+        .controls button {
+            padding: 10px 20px;
+            margin: 0 10px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.3s;
+        }
+
+        .controls button:hover {
+            background-color: #2980b9;
+        }
+
+        .status {
+            margin-top: 10px;
+            color: #bdc3c7;
+        }
+
+        .player-info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background-color: rgba(52, 73, 94, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+            color: white;
+        }
+
+        .chat-box {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            width: 300px;
+            height: 150px;
+            background-color: rgba(52, 73, 94, 0.7);
+            border-radius: 5px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+            color: white;
+        }
+
+        .chat-input {
+            display: flex;
+            padding: 5px;
+        }
+
+        .chat-input input {
+            flex: 1;
+            padding: 5px;
+            border: none;
+            border-radius: 3px;
+            background-color: #2c3e50;
+            color: white;
+        }
+
+        .chat-input button {
+            margin-left: 5px;
+            padding: 5px 10px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-content {
+            background-color: #34495e;
+            padding: 30px;
+            border-radius: 10px;
+            width: 300px;
+            text-align: center;
+        }
+
+        .modal-content input {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border: none;
+            border-radius: 5px;
+            background-color: #2c3e50;
+            color: white;
+            box-sizing: border-box;
+        }
+
+        .modal-content button {
+            padding: 10px 20px;
+            margin-top: 10px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <h1>2D多人游戏原型</h1>
+    
+    <div class="game-container">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        
+        <div class="player-info">
+            <div>玩家: <span id="playerName">未登录</span></div>
+            <div>在线玩家: <span id="playerCount">1</span></div>
+        </div>
+        
+        <div class="chat-box">
+            <div class="chat-messages" id="chatMessages"></div>
+            <div class="chat-input">
+                <input type="text" id="chatInput" placeholder="输入消息...">
+                <button onclick="sendChatMessage()">发送</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="controls">
+        <button onclick="toggleConnection()">连接服务器</button>
+        <button onclick="spawnObject()">生成物体</button>
+        <div class="status" id="connectionStatus">未连接</div>
+    </div>
+    
+    <div id="loginModal" class="modal">
+        <div class="modal-content">
+            <h2>玩家登录</h2>
+            <input type="text" id="usernameInput" placeholder="输入你的用户名">
+            <button onclick="login()">登录</button>
+        </div>
+    </div>
+
+    <script>
+        // 游戏变量
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let isConnected = false;
+        let localPlayer = null;
+        let otherPlayers = {};
+        let gameObjects = [];
+        let chatMessages = [];
+        let lastUpdateTime = 0;
+        const EASTER_EGG = '282a9d858f38708e'; // 彩蛋字符串
+        
+        // 彩蛋相关变量
+        let easterEggProgress = '';
+        let easterEggFound = false;
+        let specialColor = '#' + EASTER_EGG.substring(0, 6);
+        let easterEggLevel = 0; // 彩蛋等级
+        let easterEggMethods = []; // 记录发现彩蛋的方法
+        let easterEggEffects = []; // 特效粒子数组
+        
+        // 成就系统变量
+        let achievements = {
+            timeSpent: {
+                id: 'time_master',
+                name: '时间掌控者',
+                description: '在游戏中度过5分钟',
+                unlocked: false,
+                progress: 0,
+                target: 300 // 5分钟 = 300秒
+            },
+            objectCreator: {
+                id: 'object_master',
+                name: '造物大师',
+                description: '连续创建3个物体',
+                unlocked: false,
+                progress: 0,
+                target: 3,
+                lastCreateTime: 0
+            },
+            secretCode: {
+                id: 'code_breaker',
+                name: '密码破译者',
+                description: '找到隐藏的URL参数',
+                unlocked: false
+            }
+        };
+        
+        // 游戏开始时间
+        let gameStartTime = Date.now();
+        // 连续创建物体的计数器
+        let consecutiveCreations = 0;
+        
+        // 模拟的服务器连接延迟
+        const SIMULATED_LATENCY = 200; // 毫秒
+        
+        // 玩家类
+        class Player {
+            constructor(id, name, x, y, color) {
+                this.id = id;
+                this.name = name;
+                this.x = x;
+                this.y = y;
+                this.targetX = x;
+                this.targetY = y;
+                this.color = color;
+                this.size = 30;
+                this.speed = 5;
+                this.messages = [];
+            }
+            
+            update() {
+                // 平滑移动到目标位置
+                const dx = this.targetX - this.x;
+                const dy = this.targetY - this.y;
+                if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) {
+                    this.x += dx * 0.1;
+                    this.y += dy * 0.1;
+                }
+                
+                // 更新消息显示时间
+                for (let i = this.messages.length - 1; i >= 0; i--) {
+                    this.messages[i].timeLeft -= 1;
+                    if (this.messages[i].timeLeft <= 0) {
+                        this.messages.splice(i, 1);
+                    }
+                }
+            }
+            
+            draw() {
+                // 绘制玩家
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size / 2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 绘制玩家名称
+                ctx.fillStyle = 'white';
+                ctx.font = '14px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(this.name, this.x, this.y - this.size / 2 - 5);
+                
+                // 绘制玩家消息
+                let messageY = this.y - this.size / 2 - 25;
+                for (const message of this.messages) {
+                    ctx.fillStyle = 'white';
+                    ctx.font = '12px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(message.text, this.x, messageY);
+                    messageY -= 20;
+                }
+            }
+            
+            moveTo(x, y) {
+                this.targetX = x;
+                this.targetY = y;
+                
+                // 如果连接到服务器，发送移动消息
+                if (isConnected) {
+                    simulateSendToServer({
+                        type: 'move',
+                        playerId: this.id,
+                        x: x,
+                        y: y
+                    });
+                }
+            }
+            
+            addMessage(text) {
+                this.messages.push({
+                    text: text,
+                    timeLeft: 150 // 显示约5秒
+                });
+            }
+        }
+        
+        // 游戏对象类
+        class GameObject {
+            constructor(id, x, y, type) {
+                this.id = id;
+                this.x = x;
+                this.y = y;
+                this.type = type;
+                this.size = 20;
+                this.color = '#e74c3c';
+                this.rotation = 0;
+                this.pulseSize = 0;
+                
+                // 如果ID包含彩蛋字符串，设置特殊颜色
+                if (id.includes(EASTER_EGG)) {
+                    this.color = specialColor;
+                    this.isEasterEgg = true;
+                }
+            }
+            
+            update() {
+                // 为彩蛋对象添加特殊动画
+                if (this.isEasterEgg || this.type === 'egg') {
+                    this.rotation += 0.02;
+                    this.pulseSize = Math.sin(Date.now() / 200) * 5;
+                }
+            }
+            
+            draw() {
+                ctx.fillStyle = this.color;
+                
+                // 保存当前上下文状态
+                ctx.save();
+                
+                // 如果是彩蛋对象，应用旋转
+                if (this.isEasterEgg || this.type === 'egg') {
+                    ctx.translate(this.x, this.y);
+                    ctx.rotate(this.rotation);
+                    ctx.translate(-this.x, -this.y);
+                }
+                
+                const drawSize = this.size + (this.isEasterEgg ? this.pulseSize : 0);
+                
+                if (this.type === 'box') {
+                    ctx.fillRect(this.x - drawSize/2, this.y - drawSize/2, drawSize, drawSize);
+                } else if (this.type === 'triangle') {
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y - drawSize/2);
+                    ctx.lineTo(this.x + drawSize/2, this.y + drawSize/2);
+                    ctx.lineTo(this.x - drawSize/2, this.y + drawSize/2);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (this.type === 'egg') {
+                    // 特殊的彩蛋对象绘制
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, drawSize/2, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // 添加彩蛋文本
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = '10px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(EASTER_EGG, this.x, this.y + 3);
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, drawSize/2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                // 恢复上下文状态
+                ctx.restore();
+            }
+        }
+        
+        // 初始化游戏
+        function initGame() {
+            // 检查URL参数彩蛋
+            checkUrlEasterEgg();
+            
+            // 加载已保存的成就
+            loadAchievements();
+            
+            // 显示登录模态框
+            document.getElementById('loginModal').style.display = 'flex';
+            
+            // 设置画布点击事件
+            canvas.addEventListener('click', function(event) {
+                if (!localPlayer) return;
+                
+                const rect = canvas.getBoundingClientRect();
+                const x = event.clientX - rect.left;
+                const y = event.clientY - rect.top;
+                
+                localPlayer.moveTo(x, y);
+                
+                // 彩蛋：如果点击位置的坐标数字包含彩蛋的一部分
+                const xStr = Math.floor(x).toString();
+                const yStr = Math.floor(y).toString();
+                if (EASTER_EGG.includes(xStr) && EASTER_EGG.includes(yStr)) {
+                    activateEasterEgg('特殊坐标点击');
+                }
+            });
+            
+            // 设置聊天输入框回车事件
+            document.getElementById('chatInput').addEventListener('keypress', function(event) {
+                if (event.key === 'Enter') {
+                    sendChatMessage();
+                }
+            });
+            
+            // 设置键盘事件监听器，用于彩蛋序列
+            document.addEventListener('keydown', function(event) {
+                // 将按键转换为字符
+                let char = '';
+                if (event.key.length === 1) {
+                    char = event.key.toLowerCase();
+                } else if (event.key === 'Backspace') {
+                    easterEggProgress = '';
+                    return;
+                }
+                
+                // 更新彩蛋进度
+                if (EASTER_EGG.includes(char)) {
+                    easterEggProgress += char;
+                    
+                    // 检查是否包含完整彩蛋
+                    if (easterEggProgress.includes(EASTER_EGG)) {
+                        activateEasterEgg('键盘序列');
+                        easterEggProgress = '';
+                    }
+                    
+                    // 如果序列太长，重置
+                    if (easterEggProgress.length > EASTER_EGG.length * 2) {
+                        easterEggProgress = easterEggProgress.substring(
+                            easterEggProgress.length - EASTER_EGG.length
+                        );
+                    }
+                }
+            });
+            
+            // 开始游戏循环
+            requestAnimationFrame(gameLoop);
+            
+            // 添加隐藏的彩蛋元素
+            const hiddenEgg = document.createElement('div');
+            hiddenEgg.id = 'egg-' + EASTER_EGG;
+            hiddenEgg.style.position = 'absolute';
+            hiddenEgg.style.opacity = '0.01';
+            hiddenEgg.style.cursor = 'pointer';
+            hiddenEgg.style.zIndex = '1000';
+            hiddenEgg.style.width = '20px';
+            hiddenEgg.style.height = '20px';
+            hiddenEgg.style.right = '5px';
+            hiddenEgg.style.bottom = '5px';
+            hiddenEgg.title = '彩蛋？';
+            hiddenEgg.addEventListener('click', function() {
+                activateEasterEgg('隐藏元素点击');
+            });
+            document.body.appendChild(hiddenEgg);
+        }
+        
+        // 游戏主循环
+        function gameLoop(timestamp) {
+            // 计算帧率
+            const deltaTime = timestamp - lastUpdateTime;
+            lastUpdateTime = timestamp;
+            
+            // 清除画布
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制网格背景
+            drawGrid();
+            
+            // 更新和绘制游戏对象
+            for (const obj of gameObjects) {
+                if (typeof obj.update === 'function') {
+                    obj.update();
+                }
+                obj.draw();
+            }
+            
+            // 更新和绘制本地玩家
+            if (localPlayer) {
+                localPlayer.update();
+                localPlayer.draw();
+            }
+            
+            // 更新和绘制其他玩家
+            for (const id in otherPlayers) {
+                otherPlayers[id].update();
+                otherPlayers[id].draw();
+            }
+            
+            // 更新和绘制彩蛋特效
+            if (easterEggEffects.length > 0) {
+                updateEasterEggEffects();
+            }
+            
+            // 检查时间成就
+            checkTimeAchievement();
+            
+            // 继续游戏循环
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // 检查时间成就
+        function checkTimeAchievement() {
+            // 计算游戏时间（秒）
+            const gameTimeSeconds = Math.floor((Date.now() - gameStartTime) / 1000);
+            
+            // 更新时间成就进度
+            if (!achievements.timeSpent.unlocked) {
+                achievements.timeSpent.progress = gameTimeSeconds;
+                
+                // 检查是否达成成就
+                if (gameTimeSeconds >= achievements.timeSpent.target) {
+                    unlockAchievement('timeSpent');
+                    // 触发时间彩蛋
+                    activateEasterEgg('游戏时间达到5分钟');
+                }
+            }
+        }
+        
+        // 解锁成就
+        function unlockAchievement(achievementId) {
+            if (!achievements[achievementId].unlocked) {
+                achievements[achievementId].unlocked = true;
+                
+                // 显示成就解锁通知
+                showAchievementNotification(achievements[achievementId]);
+                
+                // 保存成就到本地存储
+                saveAchievements();
+            }
+        }
+        
+        // 显示成就解锁通知
+        function showAchievementNotification(achievement) {
+            const notification = document.createElement('div');
+            notification.className = 'achievement-notification';
+            notification.style.position = 'fixed';
+            notification.style.bottom = '20px';
+            notification.style.right = '20px';
+            notification.style.backgroundColor = '#2ecc71';
+            notification.style.color = 'white';
+            notification.style.padding = '15px';
+            notification.style.borderRadius = '5px';
+            notification.style.boxShadow = '0 0 10px rgba(0,0,0,0.3)';
+            notification.style.zIndex = '1000';
+            notification.style.transition = 'all 0.5s ease';
+            notification.style.transform = 'translateX(100%)';
+            
+            notification.innerHTML = `
+                <h3 style="margin: 0 0 5px 0;">🏆 成就解锁!</h3>
+                <p style="margin: 0;"><strong>${achievement.name}</strong></p>
+                <p style="margin: 5px 0 0 0; font-size: 0.9em;">${achievement.description}</p>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            // 动画显示
+            setTimeout(() => {
+                notification.style.transform = 'translateX(0)';
+            }, 100);
+            
+            // 几秒后自动消失
+            setTimeout(() => {
+                notification.style.transform = 'translateX(100%)';
+                setTimeout(() => {
+                    notification.remove();
+                }, 500);
+            }, 5000);
+        }
+        
+        // 保存成就到本地存储
+        function saveAchievements() {
+            localStorage.setItem('gameAchievements', JSON.stringify(achievements));
+        }
+        
+        // 加载成就
+        function loadAchievements() {
+            const savedAchievements = localStorage.getItem('gameAchievements');
+            if (savedAchievements) {
+                achievements = JSON.parse(savedAchievements);
+            }
+        }
+        
+        // 绘制网格背景
+        function drawGrid() {
+            // 使用彩蛋数字的一部分作为网格大小
+            const gridBase = 50;
+            const gridSize = easterEggFound ? parseInt(EASTER_EGG.substring(0, 2), 16) : gridBase;
+            ctx.strokeStyle = '#3a506b';
+            ctx.lineWidth = 1;
+            
+            // 绘制垂直线
+            for (let x = 0; x <= canvas.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+            
+            // 绘制水平线
+            for (let y = 0; y <= canvas.height; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+            
+            // 如果彩蛋已激活，在画布角落绘制彩蛋标记
+            if (easterEggFound) {
+                ctx.fillStyle = specialColor;
+                ctx.font = '16px Arial';
+                ctx.textAlign = 'right';
+                ctx.fillText('★ ' + EASTER_EGG + ' ★', canvas.width - 10, 20);
+            }
+        }
+        
+        // 登录函数
+        function login() {
+            const username = document.getElementById('usernameInput').value.trim();
+            if (!username) {
+                alert('请输入用户名');
+                return;
+            }
+            
+            // 创建本地玩家
+            const playerId = 'player_' + Math.floor(Math.random() * 10000);
+            const randomX = Math.random() * (canvas.width - 100) + 50;
+            const randomY = Math.random() * (canvas.height - 100) + 50;
+            
+            // 检查用户名是否包含彩蛋
+            let playerColor = getRandomColor();
+            if (username.includes(EASTER_EGG) || username === '彩蛋' || username === '282') {
+                playerColor = specialColor;
+                setTimeout(() => activateEasterEgg('用户名彩蛋'), 1000);
+            }
+            
+            localPlayer = new Player(playerId, username, randomX, randomY, playerColor);
+            
+            // 更新UI
+            document.getElementById('playerName').textContent = username;
+            document.getElementById('loginModal').style.display = 'none';
+            
+            // 如果已连接，发送加入消息
+            if (isConnected) {
+                simulateSendToServer({
+                    type: 'join',
+                    player: {
+                        id: localPlayer.id,
+                        name: localPlayer.name,
+                        x: localPlayer.x,
+                        y: localPlayer.y,
+                        color: localPlayer.color
+                    }
+                });
+            }
+        }
+        
+        // 切换连接状态
+        function toggleConnection() {
+            if (isConnected) {
+                // 断开连接
+                isConnected = false;
+                document.getElementById('connectionStatus').textContent = '未连接';
+                document.getElementById('connectionStatus').style.color = '#e74c3c';
+                document.querySelector('.controls button:first-child').textContent = '连接服务器';
+                
+                // 清除其他玩家
+                otherPlayers = {};
+                updatePlayerCount();
+                
+                addChatMessage('系统', '已断开与服务器的连接');
+            } else {
+                // 连接服务器
+                document.getElementById('connectionStatus').textContent = '正在连接...';
+                document.getElementById('connectionStatus').style.color = '#f39c12';
+                
+                // 模拟连接延迟
+                setTimeout(() => {
+                    isConnected = true;
+                    document.getElementById('connectionStatus').textContent = '已连接';
+                    document.getElementById('connectionStatus').style.color = '#2ecc71';
+                    document.querySelector('.controls button:first-child').textContent = '断开连接';
+                    
+                    addChatMessage('系统', '已连接到服务器');
+                    
+                    // 模拟其他玩家加入
+                    simulateOtherPlayers();
+                    
+                    // 如果本地玩家存在，发送加入消息
+                    if (localPlayer) {
+                        simulateSendToServer({
+                            type: 'join',
+                            player: {
+                                id: localPlayer.id,
+                                name: localPlayer.name,
+                                x: localPlayer.x,
+                                y: localPlayer.y,
+                                color: localPlayer.color
+                            }
+                        });
+                    }
+                }, SIMULATED_LATENCY);
+            }
+        }
+        
+        // 生成游戏对象
+        function spawnObject() {
+            if (!isConnected || !localPlayer) return;
+            
+            // 检查连续创建成就
+            const currentTime = Date.now();
+            if (currentTime - achievements.objectCreator.lastCreateTime < 3000) {
+                achievements.objectCreator.progress++;
+                if (achievements.objectCreator.progress >= achievements.objectCreator.target && !achievements.objectCreator.unlocked) {
+                    unlockAchievement('objectCreator');
+                    activateEasterEgg('连续创建物体');
+                }
+            } else {
+                achievements.objectCreator.progress = 1;
+            }
+            achievements.objectCreator.lastCreateTime = currentTime;
+            
+            // 彩蛋：有小概率生成彩蛋对象
+            const isEasterEggObject = Math.random() < 0.1; // 10%的概率生成彩蛋对象
+            
+            let objectId;
+            if (isEasterEggObject) {
+                objectId = 'obj_' + EASTER_EGG.substring(0, 5) + '_' + Math.floor(Math.random() * 1000);
+            } else {
+                objectId = 'obj_' + Math.floor(Math.random() * 10000);
+            }
+            
+            const x = Math.random() * (canvas.width - 100) + 50;
+            const y = Math.random() * (canvas.height - 100) + 50;
+            
+            // 如果是彩蛋对象，有可能生成特殊类型
+            let types = ['box', 'circle', 'triangle'];
+            if (isEasterEggObject && Math.random() < 0.5) {
+                types.push('egg'); // 添加彩蛋类型
+            }
+            const type = types[Math.floor(Math.random() * types.length)];
+            
+            // 发送生成对象消息
+            simulateSendToServer({
+                type: 'spawn',
+                objectId: objectId,
+                x: x,
+                y: y,
+                objectType: type
+            });
+            
+            // 如果生成了彩蛋对象，有可能触发彩蛋
+            if (isEasterEggObject && Math.random() < 0.3) {
+                setTimeout(() => {
+                    activateEasterEgg('随机对象生成');
+                }, 500);
+            }
+        }
+        
+        // 发送聊天消息
+        function sendChatMessage() {
+            if (!localPlayer) return;
+            
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+            
+            if (message) {
+                // 检查是否是彩蛋命令
+                if (message === '/egg ' + EASTER_EGG) {
+                    activateEasterEgg('聊天命令');
+                    input.value = '';
+                    return;
+                }
+                
+                // 添加到本地聊天
+                addChatMessage(localPlayer.name, message);
+                
+                // 添加到玩家头顶
+                localPlayer.addMessage(message);
+                
+                // 如果已连接，发送到服务器
+                if (isConnected) {
+                    simulateSendToServer({
+                        type: 'chat',
+                        playerId: localPlayer.id,
+                        message: message
+                    });
+                }
+                
+                // 清空输入框
+                input.value = '';
+            }
+        }
+        
+        // 激活彩蛋
+        function activateEasterEgg(method) {
+            // 如果这个方法已经使用过，不再重复激活
+            if (easterEggMethods.includes(method)) return;
+            
+            easterEggFound = true;
+            easterEggMethods.push(method);
+            easterEggLevel = Math.min(easterEggMethods.length, 3); // 最高3级
+            
+            // 显示彩蛋发现消息
+            addChatMessage('系统', `🎉 恭喜！你发现了第${easterEggMethods.length}个彩蛋！（通过${method}）`);
+            if (easterEggLevel === 3) {
+                addChatMessage('系统', '🌟 恭喜！你已经找到了所有彩蛋！');
+            }
+            
+            // 给玩家一个特殊颜色
+            if (localPlayer) {
+                localPlayer.color = specialColor;
+                // 根据彩蛋等级添加特效
+                switch (easterEggLevel) {
+                    case 1:
+                        localPlayer.trailEffect = true;
+                        break;
+                    case 2:
+                        localPlayer.pulseEffect = true;
+                        break;
+                    case 3:
+                        localPlayer.starEffect = true;
+                        break;
+                }
+            }
+            
+            // 生成特殊的彩蛋对象
+            const eggX = canvas.width / 2;
+            const eggY = canvas.height / 2;
+            const eggObject = new GameObject('egg_' + EASTER_EGG + '_' + easterEggLevel, eggX, eggY, 'egg');
+            eggObject.color = specialColor;
+            eggObject.size = 40 + (easterEggLevel * 10);
+            gameObjects.push(eggObject);
+            
+            // 创建粒子特效
+            createEasterEggEffect(eggX, eggY);
+            
+            // 播放彩蛋音效
+            playEasterEggSound(easterEggLevel);
+            
+            // 显示彩蛋菜单
+            showEasterEggMenu();
+        }
+        
+        // 创建彩蛋特效
+        function createEasterEggEffect(x, y) {
+            const particleCount = 20 * easterEggLevel;
+            for (let i = 0; i < particleCount; i++) {
+                const angle = (Math.PI * 2 * i) / particleCount;
+                const speed = 2 + Math.random() * 2;
+                easterEggEffects.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 100,
+                    color: specialColor,
+                    size: 5
+                });
+            }
+        }
+        
+        // 更新和绘制彩蛋特效
+        function updateEasterEggEffects() {
+            for (let i = easterEggEffects.length - 1; i >= 0; i--) {
+                const effect = easterEggEffects[i];
+                effect.x += effect.vx;
+                effect.y += effect.vy;
+                effect.life -= 1;
+                effect.size *= 0.98;
+                
+                if (effect.life <= 0) {
+                    easterEggEffects.splice(i, 1);
+                    continue;
+                }
+                
+                ctx.fillStyle = effect.color;
+                ctx.globalAlpha = effect.life / 100;
+                ctx.beginPath();
+                ctx.arc(effect.x, effect.y, effect.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+        }
+        
+        // 检查URL参数彩蛋
+        function checkUrlEasterEgg() {
+            const urlParams = new URLSearchParams(window.location.search);
+            
+            // 检查是否有特定的URL参数
+            if (urlParams.has('egg') || urlParams.has('easteregg') || urlParams.has(EASTER_EGG)) {
+                // 解锁密码破译者成就
+                if (!achievements.secretCode.unlocked) {
+                    unlockAchievement('secretCode');
+                    activateEasterEgg('URL参数彩蛋');
+                }
+                return;
+            }
+            
+            // 检查是否有特定的密码参数
+            const secretParam = urlParams.get('secret');
+            if (secretParam === EASTER_EGG || secretParam === '彩蛋' || secretParam === 'egg') {
+                // 解锁密码破译者成就
+                if (!achievements.secretCode.unlocked) {
+                    unlockAchievement('secretCode');
+                    activateEasterEgg('URL密码彩蛋');
+                }
+            }
+        }
+        
+        // 播放彩蛋音效
+        function playEasterEggSound(level) {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            // 根据等级设置不同的音效
+            const baseFreq = 440 * level;
+            oscillator.type = level === 3 ? 'square' : 'sine';
+            oscillator.frequency.setValueAtTime(baseFreq, audioContext.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(baseFreq * 2, audioContext.currentTime + 0.5);
+            
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 1);
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.start();
+            oscillator.stop(audioContext.currentTime + 1);
+        }
+        
+        // 显示彩蛋菜单
+        function showEasterEggMenu() {
+            const menu = document.createElement('div');
+            menu.style.position = 'absolute';
+            menu.style.top = '50%';
+            menu.style.left = '50%';
+            menu.style.transform = 'translate(-50%, -50%)';
+            menu.style.backgroundColor = '#34495e';
+            menu.style.padding = '20px';
+            menu.style.borderRadius = '10px';
+            menu.style.boxShadow = '0 0 20px rgba(0,0,0,0.5)';
+            menu.style.zIndex = '1000';
+            menu.style.color = 'white';
+            menu.style.textAlign = 'center';
+            
+            menu.innerHTML = `
+                <h2>� 彩蛋发现进度 🎉</h2>
+                <p>当前等级: ${easterEggLevel}/3</p>
+                <p>已发现方式: ${easterEggMethods.join(', ')}</p>
+                <p>特殊效果:</p>
+                <ul style="list-style: none; padding: 0;">
+                    <li>✨ 等级1: 移动轨迹 ${easterEggLevel >= 1 ? '(已解锁)' : ''}</li>
+                    <li>🌟 等级2: 脉冲光环 ${easterEggLevel >= 2 ? '(已解锁)' : ''}</li>
+                    <li>💫 等级3: 星星特效 ${easterEggLevel >= 3 ? '(已解锁)' : ''}</li>
+                </ul>
+                <button onclick="this.parentElement.remove()" style="
+                    padding: 10px 20px;
+                    background-color: ${specialColor};
+                    border: none;
+                    border-radius: 5px;
+                    color: white;
+                    cursor: pointer;
+                    margin-top: 10px;
+                ">关闭</button>
+            `;
+            
+            document.body.appendChild(menu);
+        }
+        
+        // 添加聊天消息到聊天框
+        function addChatMessage(sender, message) {
+            const chatDiv = document.getElementById('chatMessages');
+            const messageElement = document.createElement('div');
+            messageElement.innerHTML = `<strong>${sender}:</strong> ${message}`;
+            chatDiv.appendChild(messageElement);
+            chatDiv.scrollTop = chatDiv.scrollHeight;
+            
+            // 限制消息数量
+            chatMessages.push({ sender, message });
+            if (chatMessages.length > 50) {
+                chatMessages.shift();
+            }
+        }
+        
+        // 更新玩家数量显示
+        function updatePlayerCount() {
+            const count = Object.keys(otherPlayers).length + (localPlayer ? 1 : 0);
+            document.getElementById('playerCount').textContent = count;
+        }
+        
+        // 模拟发送消息到服务器
+        function simulateSendToServer(data) {
+            console.log('发送到服务器:', data);
+            
+            // 模拟网络延迟
+            setTimeout(() => {
+                // 模拟服务器处理
+                simulateServerResponse(data);
+            }, SIMULATED_LATENCY);
+        }
+        
+        // 模拟服务器响应
+        function simulateServerResponse(data) {
+            switch (data.type) {
+                case 'join':
+                    // 广播给其他玩家
+                    for (const id in otherPlayers) {
+                        simulateReceiveFromServer({
+                            type: 'playerJoined',
+                            player: data.player
+                        });
+                    }
+                    break;
+                    
+                case 'move':
+                    // 广播移动消息
+                    simulateReceiveFromServer({
+                        type: 'playerMoved',
+                        playerId: data.playerId,
+                        x: data.x,
+                        y: data.y
+                    });
+                    break;
+                    
+                case 'chat':
+                    // 广播聊天消息
+                    simulateReceiveFromServer({
+                        type: 'chatMessage',
+                        playerId: data.playerId,
+                        message: data.message
+                    });
+                    break;
+                    
+                case 'spawn':
+                    // 创建对象并广播
+                    const newObject = new GameObject(data.objectId, data.x, data.y, data.objectType);
+                    gameObjects.push(newObject);
+                    
+                    simulateReceiveFromServer({
+                        type: 'objectSpawned',
+                        object: {
+                            id: data.objectId,
+                            x: data.x,
+                            y: data.y,
+                            type: data.objectType
+                        }
+                    });
+                    break;
+            }
+        }
+        
+        // 模拟接收服务器消息
+        function simulateReceiveFromServer(data) {
+            console.log('从服务器接收:', data);
+            
+            switch (data.type) {
+                case 'playerJoined':
+                    if (data.player.id !== localPlayer.id) {
+                        // 添加新玩家
+                        otherPlayers[data.player.id] = new Player(
+                            data.player.id,
+                            data.player.name,
+                            data.player.x,
+                            data.player.y,
+                            data.player.color
+                        );
+                        updatePlayerCount();
+                        addChatMessage('系统', `${data.player.name} 加入了游戏`);
+                    }
+                    break;
+                    
+                case 'playerMoved':
+                    // 更新玩家位置
+                    if (data.playerId !== localPlayer.id && otherPlayers[data.playerId]) {
+                        otherPlayers[data.playerId].targetX = data.x;
+                        otherPlayers[data.playerId].targetY = data.y;
+                    }
+                    break;
+                    
+                case 'chatMessage':
+                    // 显示聊天消息
+                    if (data.playerId !== localPlayer.id && otherPlayers[data.playerId]) {
+                        const player = otherPlayers[data.playerId];
+                        addChatMessage(player.name, data.message);
+                        player.addMessage(data.message);
+                    }
+                    break;
+                    
+                case 'objectSpawned':
+                    // 添加新对象
+                    const exists = gameObjects.some(obj => obj.id === data.object.id);
+                    if (!exists) {
+                        gameObjects.push(new GameObject(
+                            data.object.id,
+                            data.object.x,
+                            data.object.y,
+                            data.object.type
+                        ));
+                    }
+                    break;
+            }
+        }
+        
+        // 模拟其他玩家
+        function simulateOtherPlayers() {
+            // 创建2-4个随机玩家
+            const playerCount = Math.floor(Math.random() * 3) + 2;
+            const names = ['Alice', '小明', 'Carlos', '小红', 'David', '小李', 'Emma', '小张'];
+            
+            for (let i = 0; i < playerCount; i++) {
+                const id = 'npc_' + Math.floor(Math.random() * 10000);
+                const name = names[Math.floor(Math.random() * names.length)];
+                const x = Math.random() * (canvas.width - 100) + 50;
+                const y = Math.random() * (canvas.height - 100) + 50;
+                const color = getRandomColor();
+                
+                otherPlayers[id] = new Player(id, name, x, y, color);
+                addChatMessage('系统', `${name} 已在线`);
+                
+                // 设置随机移动
+                setInterval(() => {
+                    if (isConnected && Math.random() < 0.3) {
+                        const newX = Math.random() * (canvas.width - 100) + 50;
+                        const newY = Math.random() * (canvas.height - 100) + 50;
+                        otherPlayers[id].targetX = newX;
+                        otherPlayers[id].targetY = newY;
+                    }
+                }, 3000);
+                
+                // 设置随机聊天
+                setInterval(() => {
+                    if (isConnected && Math.random() < 0.2) {
+                        const messages = [
+                            '大家好!',
+                            '这个游戏真有趣',
+                            '有人在吗?',
+                            '我找到了一个宝箱!',
+                            '需要帮助!',
+                            '跟我来!',
+                            '小心敌人!'
+                        ];
+                        const randomMessage = messages[Math.floor(Math.random() * messages.length)];
+                        otherPlayers[id].addMessage(randomMessage);
+                        addChatMessage(name, randomMessage);
+                    }
+                }, 5000);
+            }
+            
+            updatePlayerCount();
+        }
+        
+        // 获取随机颜色
+        function getRandomColor() {
+            const colors = [
+                '#3498db', // 蓝色
+                '#2ecc71', // 绿色
+                '#9b59b6', // 紫色
+                '#f1c40f', // 黄色
+                '#e67e22', // 橙色
+                '#1abc9c', // 青绿色
+                '#e84393', // 粉色
+                '#00cec9'  // 蓝绿色
+            ];
+            return colors[Math.floor(Math.random() * colors.length)];
+        }
+        
+        // 初始化游戏
+        initGame();

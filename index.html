@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<!-- Easter Egg: U2FsdGVkX198OymOFfufSKhQCXVmYRE4CfMNUbJmCt+2umiGeWBhJBQkgfRJPR0V+RdPfvQ+djgOd4uL7mD5T870VidUxwlyd0vHiAwRXlNRQHSjOLbAhpcwJAHnbIfQw8GOMHJ199gGBB18tmc1t53mM44mAHcCqdhPHMviqX55h0tJP2R9Ayu85oriB7bP -->
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>游戏服务器连接器</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #2c3e50;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            color: white;
+        }
+
+        .container {
+            background-color: #34495e;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.3);
+            width: 100%;
+            max-width: 400px;
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            color: #3498db;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #bdc3c7;
+        }
+
+        input {
+            width: 100%;
+            padding: 10px;
+            border: none;
+            border-radius: 5px;
+            background-color: #2c3e50;
+            color: white;
+            box-sizing: border-box;
+        }
+
+        input:focus {
+            outline: 2px solid #3498db;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.3s;
+        }
+
+        button:hover {
+            background-color: #2980b9;
+        }
+
+        .status {
+            margin-top: 20px;
+            text-align: center;
+            color: #bdc3c7;
+        }
+
+        .saved-servers {
+            margin-top: 20px;
+            background-color: #2c3e50;
+            padding: 15px;
+            border-radius: 5px;
+        }
+
+        .saved-server {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px;
+            margin-bottom: 10px;
+            background-color: #34495e;
+            border-radius: 5px;
+        }
+
+        .saved-server button {
+            width: auto;
+            padding: 5px 10px;
+            margin-left: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>游戏服务器连接器</h1>
+        <div class="form-group">
+            <label for="serverAddress">服务器地址:</label>
+            <input type="text" id="serverAddress" placeholder="例如: localhost 或 127.0.0.1">
+        </div>
+        <div class="form-group">
+            <label for="serverPort">端口:</label>
+            <input type="number" id="serverPort" placeholder="例如: 25565" min="1" max="65535">
+        </div>
+        <button onclick="connectToServer()">连接服务器</button>
+        <button onclick="saveServer()" style="margin-top: 10px; background-color: #27ae60;">保存服务器</button>
+        
+        <div class="saved-servers">
+            <h3 style="margin-top: 0;">已保存的服务器</h3>
+            <div id="savedServersList"></div>
+        </div>
+        
+        <div class="status" id="status"></div>
+    </div>
+
+    <script>
+        // 从localStorage加载保存的服务器
+        let savedServers = JSON.parse(localStorage.getItem('savedServers') || '[]');
+
+        // 更新保存的服务器列表显示
+        function updateSavedServersList() {
+            const list = document.getElementById('savedServersList');
+            list.innerHTML = '';
+            
+            savedServers.forEach((server, index) => {
+                const serverDiv = document.createElement('div');
+                serverDiv.className = 'saved-server';
+                serverDiv.innerHTML = `
+                    <span>${server.address}:${server.port}</span>
+                    <div>
+                        <button onclick="connectToSavedServer(${index})" style="background-color: #3498db;">连接</button>
+                        <button onclick="deleteServer(${index})" style="background-color: #e74c3c;">删除</button>
+                    </div>
+                `;
+                list.appendChild(serverDiv);
+            });
+        }
+
+        // 保存服务器
+        function saveServer() {
+            const address = document.getElementById('serverAddress').value.trim();
+            const port = document.getElementById('serverPort').value;
+            
+            if (!address || !port) {
+                setStatus('请输入服务器地址和端口', 'error');
+                return;
+            }
+
+            const server = { address, port };
+            
+            // 检查是否已存在相同的服务器
+            if (!savedServers.some(s => s.address === address && s.port === port)) {
+                savedServers.push(server);
+                localStorage.setItem('savedServers', JSON.stringify(savedServers));
+                updateSavedServersList();
+                setStatus('服务器已保存', 'success');
+            } else {
+                setStatus('该服务器已经保存过了', 'error');
+            }
+        }
+
+        // 删除保存的服务器
+        function deleteServer(index) {
+            savedServers.splice(index, 1);
+            localStorage.setItem('savedServers', JSON.stringify(savedServers));
+            updateSavedServersList();
+            setStatus('服务器已删除', 'success');
+        }
+
+        // 连接到保存的服务器
+        function connectToSavedServer(index) {
+            const server = savedServers[index];
+            document.getElementById('serverAddress').value = server.address;
+            document.getElementById('serverPort').value = server.port;
+            connectToServer();
+        }
+
+        // 连接到服务器
+        function connectToServer() {
+            const address = document.getElementById('serverAddress').value.trim();
+            const port = document.getElementById('serverPort').value;
+            
+            if (!address || !port) {
+                setStatus('请输入服务器地址和端口', 'error');
+                return;
+            }
+
+            setStatus('正在连接到服务器...', 'info');
+            
+            // 这里添加实际的服务器连接逻辑
+            // 目前只是模拟连接过程
+            setTimeout(() => {
+                setStatus('已连接到服务器', 'success');
+            }, 1000);
+        }
+
+        // 设置状态消息
+        function setStatus(message, type) {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            
+            // 根据消息类型设置颜色
+            switch(type) {
+                case 'error':
+                    status.style.color = '#e74c3c';
+                    break;
+                case 'success':
+                    status.style.color = '#2ecc71';
+                    break;
+                case 'info':
+                    status.style.color = '#3498db';
+                    break;
+                default:
+                    status.style.color = '#bdc3c7';
+            }
+        }
+
+        // 初始化显示保存的服务器列表
+        updateSavedServersList();
+    </script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QQ风格聊天</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="chat.css">
+    <style>
+        :root {
+            --qq-blue: #12B7F5;
+            --qq-light: #EFF9FE;
+            --qq-dark: #2A2C2E;
+            --qq-gray: #F5F5F5;
+        }
+        
+        .loading-screen {
+            background: var(--qq-blue);
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="loading-screen" id="loadingScreen">
+        <div class="qq-spinner"></div>
+        <p>正在连接QQ服务器...</p>
+    </div>
+    
+    <div class="qq-container">
+        <aside class="qq-sidebar">
+            <div class="qq-user-panel">
+                <div class="qq-avatar">
+                    <i class="fas fa-user"></i>
+                </div>
+                <div class="qq-status online"></div>
+            </div>
+            
+            <nav class="qq-nav">
+                <div class="qq-nav-item active">
+                    <i class="fas fa-comment-alt"></i>
+                    <span>消息</span>
+                    <span class="qq-badge">3</span>
+                </div>
+                <div class="qq-nav-item">
+                    <i class="fas fa-user-friends"></i>
+                    <span>联系人</span>
+                </div>
+            </nav>
+            
+            <div class="qq-friends">
+                <div class="qq-friend online">
+                    <div class="qq-friend-avatar">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <div class="qq-friend-info">
+                        <span class="qq-friend-name">张三</span>
+                        <span class="qq-friend-status">在线</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+        
+        <main class="qq-chat-area">
+            <header class="qq-chat-header">
+                <div class="qq-chat-title">
+                    <h2>张三</h2>
+                    <span class="qq-status-dot online"></span>
+                </div>
+            </header>
+            
+            <div class="qq-messages" id="messageArea">
+                <div class="qq-message received">
+                    <div class="qq-message-avatar">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <div class="qq-message-content">
+                        <div class="qq-message-text">你好！在吗？</div>
+                        <div class="qq-message-time">上午 10:30</div>
+                    </div>
+                </div>
+            </div>
+            
+            <footer class="qq-input-area">
+                <div class="qq-toolbar">
+                    <button class="qq-tool-btn"><i class="fas fa-smile"></i></button>
+                    <button class="qq-tool-btn"><i class="fas fa-image"></i></button>
+                    <button class="qq-tool-btn"><i class="fas fa-paperclip"></i></button>
+                </div>
+                <textarea class="qq-input" placeholder="发送给张三"></textarea>
+                <button class="qq-send-btn">发送</button>
+            </footer>
+        </main>
+    </div>
+    
+    <script>
+        // QQ风格初始化逻辑
+        document.addEventListener('DOMContentLoaded', function() {
+            setTimeout(() => {
+                document.getElementById('loadingScreen').classList.add('hide');
+                setTimeout(() => {
+                    document.getElementById('loadingScreen').style.display = 'none';
+                }, 500);
+            }, 1000);
+            
+            // 模拟消息提醒
+            setInterval(() => {
+                const badge = document.querySelector('.qq-badge');
+                badge.style.transform = 'scale(1.2)';
+                setTimeout(() => badge.style.transform = '', 300);
+            }, 5000);
+        });
+    </script>
+    <script src="chat.js"></script>
+</body>
+</html>
